@@ -1,0 +1,20 @@
+[Unit]
+Description=goc2 C2 teamserver
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=goc2
+Group=goc2
+WorkingDirectory=/opt/goc2
+EnvironmentFile=/opt/goc2/.env
+ExecStart=/opt/goc2/bin/goc2-server
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.ref) || format('ci-call-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: goc2_test
+          POSTGRES_PASSWORD: goc2_test
+          POSTGRES_DB: goc2_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U goc2_test -d goc2_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: gofmt
+        run: |
+          git ls-files -z '*.go' | xargs -0 gofmt -l > /tmp/gofmt.txt
+          if [ -s /tmp/gofmt.txt ]; then echo "gofmt required:"; cat /tmp/gofmt.txt; exit 1; fi
+      - run: go build ./...
+      - run: go vet ./...
+      - name: Tests
+        env:
+          GOC2_TEST_DSN: postgres://goc2_test:goc2_test@127.0.0.1:5432/goc2_test?sslmode=disable
+        run: go test -count=1 ./...

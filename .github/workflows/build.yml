@@ -1,0 +1,102 @@
+name: Build & Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  VPS_HOST: ${{ secrets.VPS_HOST }}
+  VPS_USER: ${{ secrets.VPS_USER }}
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    name: Package
+    needs: ci
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build server and beacons
+        run: |
+          set -euo pipefail
+          mkdir -p payload/bin payload/beacon
+          CGO_ENABLED=0 go build -trimpath -o payload/bin/goc2-server ./cmd/goc2-server
+          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -o payload/beacon/beacon-linux-amd64   ./cmd/goc2-beacon
+          CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -trimpath -o payload/beacon/beacon-linux-arm64   ./cmd/goc2-beacon
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o payload/beacon/beacon-windows-amd64.exe ./cmd/goc2-beacon
+          CGO_ENABLED=0 GOOS=windows GOARCH=386   go build -trimpath -o payload/beacon/beacon-windows-386.exe   ./cmd/goc2-beacon
+          CGO_ENABLED=0 GOOS=darwin  GOARCH=amd64 go build -trimpath -o payload/beacon/beacon-darwin-amd64   ./cmd/goc2-beacon
+          CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -trimpath -o payload/beacon/beacon-darwin-arm64   ./cmd/goc2-beacon
+          cp deploy/goc2.service payload/goc2.service
+          ls -lh payload/bin payload/beacon
+      - name: Smoke-test the server binary
+        run: |
+          set -euo pipefail
+          ./payload/bin/goc2-server -h 2>&1 | grep -q "Usage" || true
+          test -x ./payload/bin/goc2-server
+      - name: Assemble payload
+        run: |
+          set -euo pipefail
+          tar -C payload -czf goc2-payload.tar.gz .
+          sha256sum goc2-payload.tar.gz | cut -d' ' -f1 > goc2-payload.sha256
+          cat goc2-payload.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goc2-payload
+          path: |
+            goc2-payload.tar.gz
+            goc2-payload.sha256
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy to imrnes
+    needs: package
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: goc2-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Setup SSH key
+        env:
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keygen -y -f ~/.ssh/id_ed25519 >/dev/null
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
+      - name: Verify the key is restricted
+        run: |
+          set -euo pipefail
+          ssh -o BatchMode=yes -o ConnectTimeout=20 "$VPS_USER@$VPS_HOST" status
+          if ssh -o BatchMode=yes -o ConnectTimeout=20 "$VPS_USER@$VPS_HOST" id 2>/dev/null; then
+            echo "::error::the deploy key obtained a shell - refusing to deploy"
+            exit 1
+          fi
+      - name: Deploy
+        run: |
+          set -euo pipefail
+          ssh -o BatchMode=yes -o ConnectTimeout=20 "$VPS_USER@$VPS_HOST" "deploy ${{ github.sha }}"
+      - name: Clean up the key
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519

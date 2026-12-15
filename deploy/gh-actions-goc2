@@ -1,0 +1,49 @@
+#!/bin/bash
+# The only thing the goc2 deploy key can run on imrnes.
+#
+# Installed at /usr/local/bin/gh-actions-goc2 and referenced from
+# authorized_keys as a forced command, so a leaked key cannot open a shell: ssh
+# runs this script with the requested command in SSH_ORIGINAL_COMMAND, and
+# anything outside the allowlist is refused.
+#
+# Allowlist: status (prove the key works) and deploy <40-char sha>.
+
+set -euo pipefail
+
+DEPLOY_SCRIPT=/opt/goc2/deploy.sh
+
+log() { logger -t gh-actions-goc2 -- "$*" 2>/dev/null || true; }
+
+case "${SSH_ORIGINAL_COMMAND:-}" in
+  status)
+    if [ -x "$DEPLOY_SCRIPT" ]; then
+      echo "ready: deploy script present"
+    else
+      echo "not ready: $DEPLOY_SCRIPT is missing or not executable" >&2
+      exit 1
+    fi
+    ;;
+  deploy\ *)
+    arg=${SSH_ORIGINAL_COMMAND#deploy }
+    case "$arg" in
+      sha-*) sha=${arg#sha-} ;;
+      *)     sha=$arg ;;
+    esac
+    if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+      log "refused deploy with malformed sha: $arg"
+      echo "refused: deploy takes a 40-character commit sha" >&2
+      exit 1
+    fi
+    log "deploy requested for $sha"
+    exec bash "$DEPLOY_SCRIPT" "$sha"
+    ;;
+  ""|shell|bash|sh|-bash)
+    echo "this key is restricted to the deploy allowlist" >&2
+    exit 1
+    ;;
+  *)
+    log "refused command: $SSH_ORIGINAL_COMMAND"
+    echo "refused: only 'status' and 'deploy <sha>' are allowed" >&2
+    exit 1
+    ;;
+esac
