@@ -46,13 +46,13 @@ func loadConfig() config {
 	if err == nil {
 		defer f.Close()
 		st, err := f.Stat()
-		if err == nil && st.Size() > 17 {
-			tail := make([]byte, 17)
-			if _, err := f.ReadAt(tail, st.Size()-17); err == nil && string(tail[4:]) == "GOC2CFG1" {
+		if err == nil && st.Size() > 12 {
+			tail := make([]byte, 12)
+			if _, err := f.ReadAt(tail, st.Size()-12); err == nil && string(tail[4:]) == "GOC2CFG1" {
 				n := int(binary.LittleEndian.Uint32(tail[:4]))
-				if n > 0 && int64(n)+17 <= st.Size() {
+				if n > 0 && int64(n)+12 <= st.Size() {
 					js := make([]byte, n)
-					if _, err := f.ReadAt(js, st.Size()-17-int64(n)); err == nil {
+					if _, err := f.ReadAt(js, st.Size()-12-int64(n)); err == nil {
 						var c config
 						if json.Unmarshal(js, &c) == nil {
 							return c

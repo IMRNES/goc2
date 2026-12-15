@@ -135,9 +135,12 @@ func TestListenerLifecycleAndGenerate(t *testing.T) {
 		t.Fatalf("unexpected filename %v", out["filename"])
 	}
 	// Trailer must carry the overridden server and listener id.
-	tail := raw[len(raw)-17-len(`{"protocol":"http","server":"10.0.0.5:18999","listener":"`+lid+`","encoder":"aes","password":"pw","interval":5,"jitter":0.2}`):]
-	if !strings.Contains(string(tail), `"server":"10.0.0.5:18999"`) {
-		t.Fatalf("trailer missing server override: %q", tail)
+	tail := raw[len(raw)-12:]
+	if string(tail[4:]) != "GOC2CFG1" {
+		t.Fatalf("trailer magic missing: %q", tail)
+	}
+	if !strings.Contains(string(raw), `"server":"10.0.0.5:18999"`) {
+		t.Fatalf("trailer missing server override")
 	}
 	rec, _ = doJSON(t, h, "POST", "/api/v1/c2/generate", "test-token", map[string]any{
 		"listener_id": lid, "format": "amd64_dll",
