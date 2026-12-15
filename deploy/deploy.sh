@@ -84,8 +84,16 @@ if ! cmp -s "$tmp/payload/goc2.service" "/etc/systemd/system/$UNIT.service"; the
   say "unit updated"
 fi
 
+# The port may still be held by whatever ran on it before (a previous listener,
+# an adapter). Stop the unit and any process bound to the operator port, then
+# start fresh: a failed bind inside systemd's restart loop hides the real cause
+# behind "did not become healthy".
 say "── restart ──"
-systemctl restart "$UNIT"
+systemctl stop "$UNIT" 2>/dev/null || true
+fuser -k 18400/tcp 2>/dev/null || true
+sleep 1
+systemctl reset-failed "$UNIT" 2>/dev/null || true
+systemctl start "$UNIT"
 for _ in $(seq 1 30); do
   if curl -fsS --max-time 3 "$HEALTH" >/dev/null 2>&1; then
     say "deployed $sha (health ok)"
@@ -93,4 +101,5 @@ for _ in $(seq 1 30); do
   fi
   sleep 1
 done
+systemctl --no-pager -l status "$UNIT" | head -20 || true
 die "goc2 did not become healthy after restart"
