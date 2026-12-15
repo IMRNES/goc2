@@ -8,6 +8,12 @@ carry release tags yet, so entries are grouped under `Unreleased`.
 
 ### Added
 
+- CI/CD (`build.yml`, `ci.yml`, `deploy/goc2.service`, `deploy/deploy.sh`,
+  `deploy/gh-actions-goc2`): build + package the server and six beacon targets
+  into the `goc2-payload` artifact, then deploy to imrnes through the forced
+  command `gh-actions-goc2` (status / deploy <sha>). The host pulls the artifact
+  by id, verifies the sha256, installs to `/opt/goc2`, and restarts `goc2`.
+- `README.md` documenting the API and deployment layout.
 - `goc2-server` (`cmd/goc2-server`, `internal/api`, `internal/store`): a
   self-hosted C2 teamserver implementing the `/api/v1/c2/*` contract consumed by
   ARTEX and FORANG's `c2client` package (Bearer-token operator API).
@@ -37,6 +43,13 @@ carry release tags yet, so entries are grouped under `Unreleased`.
 
 ### Fixed
 
+- DELETE endpoints (client, listener, forwarder) answer `200 {"data":{"ok":true}}`
+  instead of an empty `204`: `c2client.Request` always parses a JSON envelope and
+  reported the 204 as `goc2 returned non-JSON`, so ARTEX's "remove session"
+  failed even though the delete succeeded.
+- `deploy.sh` frees port 18400 (`systemctl stop` + `fuser -k`) before starting
+  the unit and prints the unit status when the health check fails, instead of
+  looping on `address already in use` while the old adapter held the port.
 - `goc2-beacon` now reads the `GOC2CFG1` trailer from its 12-byte tail
   (`uint32 len` + 8-byte magic) instead of assuming a 17-byte tail; the API
   trailer assertion was tightened to check the magic explicitly.
