@@ -26,11 +26,11 @@ import (
 
 // Server holds the API state.
 type Server struct {
-	Store  *store.Store
-	Token  string
-	Beacon map[string]string // filename → path of prebuilt beacon
+	Store     *store.Store
+	Token     string
+	Beacon    map[string]string // filename → path of prebuilt beacon
 	Listeners map[string]*http.Server
-	mu     sync.Mutex
+	mu        sync.Mutex
 }
 
 // New creates an API server.
@@ -100,7 +100,9 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func writeData(w http.ResponseWriter, status int, v any) { writeJSON(w, status, map[string]any{"data": v}) }
+func writeData(w http.ResponseWriter, status int, v any) {
+	writeJSON(w, status, map[string]any{"data": v})
+}
 func writeDetail(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]any{"detail": msg})
 }
