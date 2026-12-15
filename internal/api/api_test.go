@@ -149,7 +149,7 @@ func TestListenerLifecycleAndGenerate(t *testing.T) {
 		t.Fatalf("expected 400 for unsupported format, got %d", rec.Code)
 	}
 	rec, _ = doJSON(t, h, "DELETE", "/api/v1/c2/listeners/"+lid, "test-token", nil)
-	if rec.Code != 204 {
+	if rec.Code != 200 {
 		t.Fatalf("delete listener: %d", rec.Code)
 	}
 }
@@ -268,7 +268,7 @@ func TestBeaconRegisterPollAndOutput(t *testing.T) {
 		t.Fatalf("notes: %d", rec.Code)
 	}
 	rec, _ = doJSON(t, h, "DELETE", "/api/v1/c2/clients/"+cid, "test-token", nil)
-	if rec.Code != 204 {
+	if rec.Code != 200 {
 		t.Fatalf("delete client: %d", rec.Code)
 	}
 	_, out = doJSON(t, h, "GET", "/api/v1/c2/clients", "test-token", nil)

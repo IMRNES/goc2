@@ -138,7 +138,9 @@ func (s *Server) handleDeleteClient(w http.ResponseWriter, r *http.Request) {
 		writeDetail(w, 500, err.Error())
 		return
 	}
-	w.WriteHeader(204)
+	// c2client.Request always parses a JSON envelope, so a 204 with an empty
+	// body is reported as "goc2 returned non-JSON". Answer 200 with {"data":...}.
+	writeData(w, 200, map[string]any{"ok": true})
 }
 
 func (s *Server) handleEnqueueTask(w http.ResponseWriter, r *http.Request) {
@@ -249,7 +251,7 @@ func (s *Server) handleDeleteListener(w http.ResponseWriter, r *http.Request) {
 		writeDetail(w, 500, err.Error())
 		return
 	}
-	w.WriteHeader(204)
+	writeData(w, 200, map[string]any{"ok": true})
 }
 
 func (s *Server) handleGenerate(w http.ResponseWriter, r *http.Request) {
@@ -409,7 +411,7 @@ func (s *Server) handleDeleteForwarder(w http.ResponseWriter, r *http.Request) {
 		writeDetail(w, 500, err.Error())
 		return
 	}
-	w.WriteHeader(204)
+	writeData(w, 200, map[string]any{"ok": true})
 }
 
 // ---- PTY handlers ----
